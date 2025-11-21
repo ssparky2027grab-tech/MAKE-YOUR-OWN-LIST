@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MAKE YOUR OWN LIST</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#1f9bf0}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:linear-gradient(180deg,#071226 0%, #071a2a 100%);color:#e6eef8;min-height:100vh}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid rgba(255,255,255,0.04)}
+    h1{margin:0;font-size:20px;letter-spacing:1px}
+    .container{max-width:980px;margin:20px auto;padding:0 16px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+
+    .card{background:var(--card);padding:10px;border-radius:10px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 18px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    .thumb{width:96px;height:72px;flex:0 0 96px;border-radius:6px;background:#021026;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .thumb img{width:100%;height:100%;object-fit:cover}
+    .meta{flex:1;display:flex;flex-direction:column;gap:6px}
+    .name{font-weight:600;font-size:15px}
+    .controls{display:flex;align-items:center;gap:10px}
+    .checkbox{display:flex;align-items:center;gap:6px}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+
+    .fab{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:var(--accent);border:0;cursor:pointer;box-shadow:0 8px 24px rgba(31,155,240,0.18)}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:none;align-items:center;justify-content:center}
+    .modal{background:linear-gradient(180deg,#071226,#081627);padding:18px;border-radius:12px;width:92%;max-width:520px;border:1px solid rgba(255,255,255,0.04)}
+    .form-row{display:flex;gap:10px;margin-bottom:10px}
+    .form-row input, textarea{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .empty{padding:40px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));text-align:center;color:var(--muted)}
+
+    /* small tweaks */
+    @media (max-width:420px){.thumb{width:84px;height:64px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MAKE YOUR OWN LIST</h1>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button id="featuredBtn" class="btn ghost">Featured List</button>
+      <div class="muted">Saved locally in your browser</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="listWrap">
+      <section id="extraInfo" class="card" style="margin-bottom:16px;flex-direction:column;align-items:flex-start;gap:6px">
+        <h3 style="margin:0;font-size:16px">Extra Info (global)</h3>
+        <textarea id="extraText" placeholder="Write anything here..." style="width:100%;height:80px;border-radius:8px;background:#0b1220;color:white;border:1px solid rgba(255,255,255,0.06);padding:8px;resize:vertical"></textarea>
+      </section>
+
+      <div id="grid" class="grid"></div>
+      <div id="empty" class="empty" style="display:none">
+        No items yet — press the <strong>+</strong> button to add an item with an image link, name, date and extra info.
+      </div>
+    </div>
+  </main>
+
+  <button class="fab" id="addBtn" title="Add an item">+</button>
+
+  <div class="modal-backdrop" id="modal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <h2 style="margin:0 0 8px 0" id="modalTitle">Add New Item</h2>
+
+      <div class="form-row">
+        <input id="imgUrl" placeholder="Image URL (link)" />
+      </div>
+      <div class="form-row">
+        <input id="imgName" placeholder="Name (e.g. Sonic Adventure)" />
+      </div>
+      <div class="form-row">
+        <input id="imgDate" placeholder="Release Date (YYYY-MM-DD)" />
+      </div>
+      <div class="form-row">
+        <input id="imgExtra" placeholder="Extra Info (notes, platform, etc.)" />
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+        <button class="btn ghost" id="cancel">Cancel</button>
+        <button class="btn" id="save">Save</button>
+      </div>
+      <p class="muted" style="margin-top:10px">Tip: use image hosting (imgur, i.redd.it, raw GitHub URL) or an image from a site that allows hotlinking.</p>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'makeYourOwnList_v1';
+    const EXTRA_KEY = 'makeYourOwnList_extra_v1';
+
+    let items = [];
+    let editing = null;
+
+    function uid(){return Math.random().toString(36).slice(2,9)}
+
+    // DOM refs
+    const grid = document.getElementById('grid');
+    const empty = document.getElementById('empty');
+    const modal = document.getElementById('modal');
+    const addBtn = document.getElementById('addBtn');
+    const cancel = document.getElementById('cancel');
+    const saveBtn = document.getElementById('save');
+    const imgUrl = document.getElementById('imgUrl');
+    const imgName = document.getElementById('imgName');
+    const imgDate = document.getElementById('imgDate');
+    const imgExtra = document.getElementById('imgExtra');
+    const modalTitle = document.getElementById('modalTitle');
+    const featuredBtn = document.getElementById('featuredBtn');
+    const extraText = document.getElementById('extraText');
+
+    function load(){
+      try{ items = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') }catch(e){ items = [] }
+    }
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(items)) }
+
+    function render(){
+      grid.innerHTML = '';
+      if(items.length === 0){ empty.style.display = 'block'; } else { empty.style.display = 'none'; }
+
+      items.forEach(it=>{
+        const card = document.createElement('div'); card.className='card';
+
+        const thumb = document.createElement('div'); thumb.className='thumb';
+        const img = document.createElement('img'); img.alt = it.name || 'image'; img.src = it.url || '';
+        img.onerror = ()=>{ img.style.display='none'; thumb.textContent = 'No preview' };
+        thumb.appendChild(img);
+
+        const meta = document.createElement('div'); meta.className='meta';
+        const name = document.createElement('div'); name.className='name'; name.textContent = it.name || '(untitled)';
+        const muted = document.createElement('div'); muted.className='muted'; muted.textContent = it.url || '';
+        meta.appendChild(name); meta.appendChild(muted);
+        if(it.date){ const d = document.createElement('div'); d.className='muted'; d.textContent = 'Release: ' + it.date; meta.appendChild(d); }
+        if(it.extra){ const e = document.createElement('div'); e.className='muted'; e.textContent = it.extra; meta.appendChild(e); }
+
+        const controls = document.createElement('div'); controls.className='controls';
+        const cbWrap = document.createElement('label'); cbWrap.className='checkbox';
+        const cb = document.createElement('input'); cb.type='checkbox'; cb.checked = !!it.checked;
+        cb.addEventListener('change', ()=>{ it.checked = cb.checked; save(); });
+        const cbLabel = document.createElement('span'); cbLabel.textContent='Enabled'; cbLabel.className='muted';
+        cbWrap.appendChild(cb); cbWrap.appendChild(cbLabel);
+
+        const edit = document.createElement('button'); edit.className='btn ghost'; edit.textContent='Edit';
+        edit.addEventListener('click', ()=>{ openModal(it); });
+
+        const remove = document.createElement('button'); remove.className='btn ghost'; remove.textContent='Remove';
+        remove.addEventListener('click', ()=>{ if(confirm('Remove this item?')){ items = items.filter(x=>x.id!==it.id); save(); render(); } });
+
+        controls.appendChild(cbWrap); controls.appendChild(edit); controls.appendChild(remove);
+
+        card.appendChild(thumb); card.appendChild(meta); card.appendChild(controls);
+        grid.appendChild(card);
+      });
+    }
+
+    function openModal(item){
+      editing = item || null;
+      if(editing){
+        modalTitle.textContent = 'Edit Item';
+        imgUrl.value = editing.url || '';
+        imgName.value = editing.name || '';
+        imgDate.value = editing.date || '';
+        imgExtra.value = editing.extra || '';
+      } else {
+        modalTitle.textContent = 'Add New Item';
+        imgUrl.value = '';
+        imgName.value = '';
+        imgDate.value = '';
+        imgExtra.value = '';
+      }
+      modal.style.display = 'flex';
+      setTimeout(()=>imgUrl.focus(),40);
+    }
+    function closeModal(){ modal.style.display = 'none'; editing = null; }
+
+    addBtn.addEventListener('click', ()=>openModal());
+    cancel.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e)=>{ if(e.target===modal) closeModal(); });
+
+    saveBtn.addEventListener('click', ()=>{
+      const url = imgUrl.value.trim();
+      const name = imgName.value.trim() || 'Untitled';
+      const date = imgDate.value.trim();
+      const extra = imgExtra.value.trim();
+      if(!url){ alert('Please enter an image URL.'); imgUrl.focus(); return; }
+
+      if(editing){
+        editing.url = url;
+        editing.name = name;
+        editing.date = date;
+        editing.extra = extra;
+      } else {
+        const record = { id: uid(), url, name, date, extra, checked: true, created: Date.now() };
+        items.unshift(record);
+      }
+      save(); render(); closeModal();
+    });
+
+    
+      // offer download
+      const blob = new Blob([json], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'featured-list.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    // extra text
+    extraText.value = localStorage.getItem(EXTRA_KEY) || '';
+    extraText.addEventListener('input', ()=>{ localStorage.setItem(EXTRA_KEY, extraText.value); });
+
+    // init
+    load(); render();
+
+    // expose for debug
+    window.__MYLIST = {items, load, save, render};
+  </script>
+</body>
+</html>
